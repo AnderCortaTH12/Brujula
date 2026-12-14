@@ -174,7 +174,7 @@ function listenCompass() {
 }
 
 function compassWarning() {
-  if (noCompass && heading === null) $("msg").textContent =
+  if (noCompass && pos && heading === null) $("msg").textContent =
     "No recibo la brújula. Cierra la pestaña, ábrela en Safari y acepta el permiso de orientación.";
 }
 
@@ -199,9 +199,15 @@ $("start").addEventListener("click", async () => {
       update();
     },
     err => {
-      $("msg").textContent = err.code === 1
-        ? "Activa la ubicación: Ajustes › Privacidad y seguridad › Localización › Safari."
-        : "No consigo tu ubicación. Prueba al aire libre.";
+      if (err.code === 1) {          // permiso denegado: ofrecer reintento
+        noCompass = false;
+        $("msg").textContent = "El iPhone está bloqueando la ubicación. Revisa Ajustes › Privacidad y seguridad › Localización › Sitios web de Safari y vuelve a intentarlo. (error 1)";
+        $("start").textContent = "Reintentar";
+        $("start").onclick = () => location.reload();
+        $("start").hidden = false;
+      } else if (!pos) {
+        $("msg").textContent = `No consigo tu ubicación. Prueba al aire libre. (error ${err.code})`;
+      }
     },
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
   );
