@@ -201,7 +201,7 @@ $("start").addEventListener("click", async () => {
     err => {
       if (err.code === 1) {          // permiso denegado: ofrecer reintento
         noCompass = false;
-        $("msg").textContent = "El iPhone está bloqueando la ubicación. Revisa Ajustes › Privacidad y seguridad › Localización › Sitios web de Safari y vuelve a intentarlo. (error 1)";
+        $("msg").textContent = `El iPhone está bloqueando la ubicación. Revisa Ajustes › Privacidad y seguridad › Localización › Sitios web de Safari y vuelve a intentarlo. (error 1: ${err.message})`;
         $("start").textContent = "Reintentar";
         $("start").onclick = () => location.reload();
         $("start").hidden = false;
