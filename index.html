@@ -41,7 +41,7 @@
 </main>
 
 <script>
-// Servidores gratuitos de Overpass (datos de OpenStreetMap). Si uno falla, se prueba el siguiente.
+// Buscador principal: Photon. Reserva: servidores Overpass. Ambos gratuitos y con datos de OpenStreetMap.
 const SERVERS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter"
@@ -93,24 +93,49 @@ async function ask(query) {
   throw new Error("sin servidor");
 }
 
+// Devuelve { found, radius }: los bares hallados y hasta qué distancia la lista es completa
+async function photon(from) {
+  const tags = TYPES.split("|").map(t => `&osm_tag=amenity:${t}`).join("");
+  const res = await fetch(
+    `https://photon.komoot.io/reverse?lat=${from.lat}&lon=${from.lon}&radius=10&limit=20${tags}`,
+    { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(res.status);
+  const found = (await res.json()).features.map(f => ({
+    lat: f.geometry.coordinates[1],
+    lon: f.geometry.coordinates[0],
+    name: f.properties.name || "Bar sin nombre"
+  }));
+  // si llega la lista llena (vienen ordenados por cercanía), solo cubre hasta el último
+  const radius = found.length === 20 ? Math.max(...found.map(b => distance(from, b))) : 10000;
+  return { found, radius };
+}
+
+async function overpass(from) {
+  let found = [], radius;
+  for (radius of RADII) {
+    const q = `[out:json][timeout:10];nwr["amenity"~"^(${TYPES})$"](around:${radius},${from.lat},${from.lon});out center tags;`;
+    found = (await ask(q))
+      .map(e => ({
+        lat: e.lat ?? e.center?.lat,
+        lon: e.lon ?? e.center?.lon,
+        name: e.tags?.name || "Bar sin nombre"
+      }))
+      .filter(b => b.lat !== undefined);
+    if (found.length) break;
+  }
+  return { found, radius };
+}
+
 async function search() {
   if (searching || Date.now() - lastTry < 20000) return;
   searching = true; lastTry = Date.now();
   const from = pos;
   $("msg").textContent = "Buscando bares…";
   try {
-    let found = [], radius;
-    for (radius of RADII) {
-      const q = `[out:json][timeout:10];nwr["amenity"~"^(${TYPES})$"](around:${radius},${from.lat},${from.lon});out center tags;`;
-      found = (await ask(q))
-        .map(e => ({
-          lat: e.lat ?? e.center?.lat,
-          lon: e.lon ?? e.center?.lon,
-          name: e.tags?.name || "Bar sin nombre"
-        }))
-        .filter(b => b.lat !== undefined);
-      if (found.length) break;
-    }
+    const { found, radius } = await photon(from).catch(e => {
+      console.warn("photon", e);
+      return overpass(from);
+    });
     bars = found; queryPos = from; queryRadius = radius;
     $("msg").textContent = found.length ? "" : "No hay ningún bar o pub en 10 km.";
   } catch {
